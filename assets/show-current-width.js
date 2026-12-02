@@ -3,102 +3,154 @@
 class ShowCurrentWidth {
 
 	constructor() {
-		this.timeoutWidth = undefined;
-		this.timeoutCountUp = undefined;
-		this.delay = ShowCurrentWidthVariables.animation_timeout;
+		if (typeof ShowCurrentWidthVariables === 'undefined') {
+			return;
+		}
+
+		this.config = {
+			breakpointsDefinition: ShowCurrentWidthVariables.breakpoints_definition || '',
+			breakpointsShow: Number(ShowCurrentWidthVariables.breakpoints_show) === 1,
+			animationShow: Number(ShowCurrentWidthVariables.animation_show) === 1,
+			delay: Number(ShowCurrentWidthVariables.animation_timeout) || 500,
+		};
+
+		this.resizeTimer = null;
+		this.animationFrameId = null;
 		this.widthFrom = 0;
 		this.widthTo = window.innerWidth;
 		this.widthNow = 0;
-		this.countUpProceeding = false;
-		window.addEventListener('load', () => { this.showWidth(); });
-		window.addEventListener('load', () => { this.showWidthDelay(); });
+
+		this.breakpoints = this.parseBreakpoints(this.config.breakpointsDefinition);
+		this.elements = {};
+
+		this.init();
+	}
+
+	init() {
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', () => this.setup());
+		} else {
+			this.setup();
+		}
+	}
+
+	setup() {
+		const root = document.getElementById('wp-admin-bar-show-current-width');
+		if (!root) {
+			return;
+		}
+
+		this.elements = {
+			root: root,
+			iconWidth: root.querySelector('.ab-icon .width'),
+			labelWidth: root.querySelector('.ab-label .width'),
+			breakpointShort: root.querySelector('.breakpoint'),
+			breakpointLong: document.querySelector('#wp-admin-bar-show-current-width-breakpoint .breakpoint'),
+			breakpointItems: this.breakpoints.map((_, index) =>
+				document.querySelector(`#wp-admin-bar-show-current-width-breakpoint-${index} .icon`)
+			),
+		};
+
+		this.showWidth();
+
+		window.addEventListener('resize', () => {
+			clearTimeout(this.resizeTimer);
+			this.resizeTimer = setTimeout(() => {
+				this.showWidth();
+			}, this.config.delay);
+		}, { passive: true });
+	}
+
+	parseBreakpoints(definition) {
+		return definition
+			.split(/\r?\n/)
+			.map(line => line.trim())
+			.filter(line => line.length > 0)
+			.map(line => line.split(/\s*,\s*/))
+			.filter(parts => parts.length >= 4)
+			.map(parts => ({
+				min: parseFloat(parts[0]) || 0,
+				max: parseFloat(parts[1]) || Infinity,
+				shortName: parts[2] || '',
+				longName: parts[3] || '',
+			}));
 	}
 
 	showWidth() {
 		this.widthTo = window.innerWidth;
-		if(document.getElementById('wp-admin-bar-show-current-width') == null) {
-			return;
-		}
-		if(1 == ShowCurrentWidthVariables.animation_show) {
-			// Animation
-			this.countUpProceeding = true;
-			this.showWidthWithAnimation();
+
+		if (this.config.animationShow) {
+			this.startAnimation();
 		} else {
-			// No animation
-			this.showWidthWithoutAnimation();
+			this.widthNow = this.widthTo;
+			this.render(this.widthTo);
 		}
 	}
 
-	showWidthWithAnimation() {
-		let countUpUnit = Math.abs(this.widthTo - this.widthFrom) / 30;
+	startAnimation() {
+		if (this.animationFrameId) {
+			cancelAnimationFrame(this.animationFrameId);
+		}
 
-		this.showWidthCore(this.widthNow);
+		const step = () => {
+			const diff = this.widthTo - this.widthNow;
+			const speed = Math.abs(diff) / 10;
 
-		if (!this.countUpProceeding) {
-			clearTimeout(this.timeoutCountUp);
-			this.widthFrom = this.widthTo;
+			if (Math.abs(diff) <= Math.max(1, speed)) {
+				this.widthNow = this.widthTo;
+				this.render(this.widthNow);
+				this.animationFrameId = null;
+				return;
+			}
+
+			this.widthNow += diff > 0 ? speed : -speed;
+			this.render(this.widthNow);
+			this.animationFrameId = requestAnimationFrame(step);
+		};
+
+		this.animationFrameId = requestAnimationFrame(step);
+	}
+
+	render(width) {
+		const roundedWidth = Math.round(width);
+
+		if (this.elements.iconWidth) {
+			this.elements.iconWidth.textContent = roundedWidth;
+		}
+		if (this.elements.labelWidth) {
+			this.elements.labelWidth.textContent = roundedWidth;
+		}
+
+		if (!this.config.breakpointsShow) {
 			return;
 		}
 
-		if (this.widthNow > this.widthTo) {
-			this.widthNow -= countUpUnit;
-		} else if (this.widthNow < this.widthTo) {
-			this.widthNow += countUpUnit;
+		let activeShort = '';
+		let activeLong = '';
+		let activeIndex = -1;
+
+		for (let i = 0; i < this.breakpoints.length; i++) {
+			const bp = this.breakpoints[i];
+			if (bp.min <= width && width < bp.max) {
+				activeShort = bp.shortName;
+				activeLong = bp.longName;
+				activeIndex = i;
+				break;
+			}
 		}
 
-		if (Math.abs(this.widthNow - this.widthTo) <= countUpUnit) {
-			this.widthNow = this.widthTo;
-			this.countUpProceeding = false;
+		if (this.elements.breakpointShort) {
+			this.elements.breakpointShort.textContent = activeShort;
+		}
+		if (this.elements.breakpointLong) {
+			this.elements.breakpointLong.textContent = activeLong;
 		}
 
-		this.timeoutCountUp = setTimeout(() => {
-			this.showWidthWithAnimation();
-		}, 7);
-	}
-
-	showWidthWithoutAnimation() {
-		this.showWidthCore(this.widthTo);
-	}
-
-	showWidthCore(width) {
-		let breakPointShort = undefined;
-		let breakPointLong = undefined;
-		let breakPointCurrent = new Array();
-		let breakPointCurrentIcon = '»';
-		let icon = undefined;
-		ShowCurrentWidthVariables.breakpoints_definition.split('\n').forEach((line, index) => {
-			let items = line.trim().split(/\s*,\s*/);
-			if (items[0] <= this.widthNow && this.widthNow < items[1]) {
-				breakPointShort = items[2];
-				breakPointLong = items[3];
-				breakPointCurrent[index] = true;
-			} else {
-				breakPointCurrent[index] = false;
+		this.elements.breakpointItems.forEach((el, index) => {
+			if (el) {
+				el.textContent = (index === activeIndex) ? '»' : '';
 			}
 		});
-		document.querySelector('#wp-admin-bar-show-current-width .ab-icon .width').textContent = Math.round(width);
-		document.querySelector('#wp-admin-bar-show-current-width .ab-label .width').textContent = Math.round(width);
-		if (1 == ShowCurrentWidthVariables.breakpoints_show) {
-			document.querySelector('#wp-admin-bar-show-current-width .breakpoint').textContent = breakPointShort;
-			document.querySelector('#wp-admin-bar-show-current-width-breakpoint .breakpoint').textContent = breakPointLong;
-			breakPointCurrent.forEach((element, index) => {
-				if( element ) {
-					icon = breakPointCurrentIcon;
-				} else {
-					icon = '';
-				}
-				document.querySelector('#wp-admin-bar-show-current-width-breakpoint-' + index + ' .icon').textContent = icon;
-			});
-		}
-	}
-
-	showWidthDelay() {
-		window.addEventListener('resize', () => {
-			clearTimeout(this.timeoutWidth);
-			this.timeoutWidth = setTimeout(() => {
-				this.showWidth();
-			}, this.delay);
-		}, false);
 	}
 
 }
