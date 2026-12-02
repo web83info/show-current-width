@@ -3,9 +3,9 @@ Contributors: web83info
 Donate link: https://www.buymeacoffee.com/web83info
 Tags: admin,width,developement,design
 Requires at least: 6.2
-Tested up to: 6.7
+Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.2.10
+Stable tag: 1.2.11
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,9 @@ This plugin shows a current screen width on WP adminbar.
 * No FAQ for now.
 
 == Changelog ==
+
+= 1.2.11 - 2026-12-02 =
+* Refactor: Improve PHP and JavaScript code structure, performance, and security.
 
 = 1.2.10 - 2026-01-27 =
 * Tested up to WordPress 6.9.
