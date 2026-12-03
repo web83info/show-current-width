@@ -1,0 +1,39 @@
+name: Release Plugin ZIP
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build installable WordPress plugin ZIP
+        run: |
+          mkdir -p build/show-current-width
+          rsync -a \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.gitignore' \
+            --exclude='.DS_Store' \
+            --exclude='build' \
+            --exclude='*.scss' \
+            --exclude='*.map' \
+            ./ build/show-current-width/
+          (cd build && zip -r ../show-current-width.zip show-current-width)
+
+      - name: Create GitHub Release and attach ZIP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" show-current-width.zip \
+            --title "Show Current Width ${GITHUB_REF_NAME}" \
+            --generate-notes
